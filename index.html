@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Fuse Blast" />
+<link rel="manifest" href="manifest.webmanifest" />
+<title>Fuse Blast — Block Puzzle</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --board-bg: #0b1120;
+    --cell-bg: #1e293b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --danger: #f43f5e;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100dvh;
+    background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
+  }
+  .app { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 11px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h1 {
+    margin: 0; font-size: 1.45rem; letter-spacing: 0.4px;
+    background: linear-gradient(90deg, #38bdf8, #fbbf24);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .header-actions { display: flex; gap: 8px; }
+  .btn { border: none; border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 0.84rem; cursor: pointer; }
+  .btn:active { transform: scale(0.95); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-secondary { background: #334155; color: var(--text); }
+  .btn-install { background: #fbbf24; color: #0f172a; display: none; }
+  .btn-install.show { display: inline-block; }
+  .btn-flip {
+    background: linear-gradient(135deg, #0ea5e9, #6366f1); color: white;
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    justify-content: center; padding: 10px; font-size: 0.95rem;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+  }
+  .hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { background: var(--panel); border: 1px solid #334155; border-radius: 12px; padding: 8px 6px; text-align: center; }
+  .stat-label { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-val { font-size: 1.05rem; font-weight: 800; margin-top: 2px; }
+  .meters { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid #334155; border-radius: 12px; padding: 9px 12px; }
+  .meter-row { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); }
+  .bar-bg { height: 8px; background: #0b1120; border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; transition: width 0.25s ease; border-radius: 999px; }
+  .board-wrap { position: relative; background: var(--board-bg); padding: 10px; border-radius: 16px; border: 2px solid #334155; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); }
+  .board-wrap.shake { animation: shake 0.28s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(-4px, 2px); }
+    50% { transform: translate(4px, -3px); }
+    75% { transform: translate(-2px, -2px); }
+  }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; aspect-ratio: 1 / 1; touch-action: none; }
+  .cell { background: var(--cell-bg); border-radius: 7px; position: relative; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; font-weight: 900; }
+  .cell.filled { box-shadow: inset 0 -3px 0 rgba(0,0,0,0.28), inset 0 2px 0 rgba(255,255,255,0.25); }
+  .cell.stone { background: linear-gradient(145deg, #64748b, #475569) !important; border: 1px solid #94a3b8; }
+  .cell.vault { background: linear-gradient(145deg, #f59e0b, #b45309) !important; border: 2px solid #fde68a; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+  .cell.preview-valid { outline: 2px dashed #38bdf8; background: rgba(56, 189, 248, 0.28) !important; }
+  .cell.preview-invalid { outline: 2px dashed #f43f5e; background: rgba(244, 63, 94, 0.25) !important; }
+  .tray { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: var(--panel); border: 1px solid #334155; border-radius: 16px; padding: 12px 8px; min-height: 112px; align-items: center; touch-action: none; }
+  .piece-slot { display: flex; align-items: center; justify-content: center; min-height: 86px; border-radius: 12px; border: 2px solid transparent; cursor: grab; }
+  .piece-slot.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); transform: translateY(-2px); }
+  .piece-grid { display: grid; gap: 3px; }
+  .mini-cell { width: 18px; height: 18px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; font-weight: 800; }
+  .drag-ghost { position: fixed; pointer-events: none; z-index: 999; transform: translate(-50%, -85%) scale(1.12); opacity: 0.92; filter: drop-shadow(0 12px 20px rgba(0,0,0,0.5)); }
+  .toast { text-align: center; min-height: 22px; font-size: 0.88rem; font-weight: 700; color: var(--gold); }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; font-size: 0.72rem; color: var(--muted); }
+  .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.92); border-radius: 14px; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 20px; }
+  .overlay.show { display: flex; }
+  .overlay h2 { margin: 0; font-size: 1.8rem; color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Fuse Blast</h1>
+    <div class="header-actions">
+      <button class="btn btn-install" id="installBtn">Install App</button>
+      <button class="btn btn-secondary" id="restartBtn">Restart</button>
+    </div>
+  </header>
+  <div class="hud">
+    <div class="stat"><div class="stat-label">Score</div><div class="stat-val" id="scoreVal">0</div></div>
+    <div class="stat"><div class="stat-label">Best</div><div class="stat-val" id="bestVal">0</div></div>
+    <div class="stat"><div class="stat-label">Combo</div><div class="stat-val" id="comboVal">1×</div></div>
+    <div class="stat"><div class="stat-label">Shield</div><div class="stat-val" id="shieldVal">0</div></div>
+  </div>
+  <div class="meters">
+    <div class="meter-row"><span>Stone Penalty Timer</span><span id="stoneText">0 / 5 moves</span></div>
+    <div class="bar-bg"><div class="bar-fill" id="stoneBar" style="background: #f43f5e;"></div></div>
+  </div>
+  <button class="btn btn-flip" id="flipBtn" disabled>Flip Gravity (<span id="flipCharges">0</span> charges)</button>
+  <div class="toast" id="toast">Drag a piece to the board (or tap then place)!</div>
+  <div class="board-wrap" id="boardWrap">
+    <div class="board" id="board"></div>
+    <div class="overlay" id="gameOverOverlay">
+      <h2>Game Over</h2>
+      <div id="finalScoreText" style="font-size: 1.1rem;">Score: 0</div>
+      <button class="btn btn-flip" style="width: auto; padding: 10px 24px;" id="playAgainBtn">Play Again</button>
+    </div>
+  </div>
+  <div class="tray" id="tray"></div>
+  <div class="legend">
+    <span>B: 3x3 Blast</span><span>Z: Zaps color</span><span>F: +1 Shield</span><span>Vault (+500)</span><span>S: Stone</span>
+  </div>
+</div>
+<div class="drag-ghost" id="dragGhost" style="display:none;"></div>
+<script>
+  const SIZE = 8;
+  const COLORS = ["#38bdf8", "#a855f7", "#22c55e", "#f97316", "#ec4899", "#eab308"];
+  const SHAPES = [[[1]],[[1,1]],[[1],[1]],[[1,1,1]],[[1],[1],[1]],[[1,1],[1,1]],[[1,1,1],[0,1,0]],[[1,1,0],[0,1,1]],[[1,0],[1,0],[1,1]],[[1,1],[1,0]],[[1,1,1,1]],[[1],[1],[1],[1]],[[1,1,1],[1,0,0]],[[1,1,1],[1,1,1],[1,1,1]]];
+  let grid = [], tray = [], selectedIndex = null, score = 0, best = Number(localStorage.getItem("fuse_blast_best") || 0), combo = 0, movesWithoutClear = 0, flipCharges = 0, shields = 0, gameOver = false, draggingIdx = null;
+  const boardWrap = document.getElementById("boardWrap"), boardEl = document.getElementById("board"), trayEl = document.getElementById("tray"), dragGhost = document.getElementById("dragGhost"), scoreVal = document.getElementById("scoreVal"), bestVal = document.getElementById("bestVal"), comboVal = document.getElementById("comboVal"), shieldVal = document.getElementById("shieldVal"), stoneText = document.getElementById("stoneText"), stoneBar = document.getElementById("stoneBar"), flipBtn = document.getElementById("flipBtn"), flipChargesEl = document.getElementById("flipCharges"), toastEl = document.getElementById("toast"), gameOverOverlay = document.getElementById("gameOverOverlay"), finalScoreText = document.getElementById("finalScoreText"), installBtn = document.getElementById("installBtn");
+
+  let deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPrompt = e; installBtn.classList.add("show"); });
+  installBtn.addEventListener("click", async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; installBtn.classList.remove("show"); });
+  if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+
+  function init() {
+    grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+    score = 0; combo = 0; movesWithoutClear = 0; flipCharges = 1; shields = 0; selectedIndex = null; gameOver = false;
+    gameOverOverlay.classList.remove("show"); spawnVault(); refillTray(); setToast("Drag a piece to the board (or tap then place)!"); renderAll();
+  }
+  function setToast(msg) { toastEl.textContent = msg; }
+  function spawnVault() {
+    const empty = []; for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!grid[r][c]) empty.push([r, c]);
+    if (!empty.length) return; const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+    grid[r][c] = { color: "#f59e0b", type: "vault", hp: 3 };
+  }
+  function randomPiece() {
+    const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)], color = COLORS[Math.floor(Math.random() * COLORS.length)], cells = [];
+    for (let r = 0; r < shape.length; r++) for (let c = 0; c < shape[0].length; c++) if (shape[r][c]) cells.push([r, c]);
+    let special = null; const roll = Math.random();
+    if (roll < 0.14) special = { type: "bomb", idx: Math.floor(Math.random() * cells.length) };
+    else if (roll < 0.24) special = { type: "spark", idx: Math.floor(Math.random() * cells.length) };
+    else if (roll < 0.31) special = { type: "freeze", idx: Math.floor(Math.random() * cells.length) };
+    return { shape, color, special };
+  }
+  function refillTray() { tray = [randomPiece(), randomPiece(), randomPiece()]; selectedIndex = null; }
+  function canPlace(piece, startR, startC) {
+    for (let r = 0; r < piece.shape.length; r++) for (let c = 0; c < piece.shape[0].length; c++) {
+      if (!piece.shape[r][c]) continue; const nr = startR + r, nc = startC + c;
+      if (nr < 0 || nc < 0 || nr >= SIZE || nc >= SIZE || grid[nr][nc] !== null) return false;
+    }
+    return true;
+  }
+  function canAnyPieceFit() {
+    for (let i = 0; i < tray.length; i++) { const p = tray[i]; if (!p) continue; for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (canPlace(p, r, c)) return true; }
+    return false;
+  }
+  function placePiece(pieceIdx, startR, startC) {
+    if (gameOver) return false; const piece = tray[pieceIdx]; if (!piece || !canPlace(piece, startR, startC)) return false;
+    let count = 0, cellIdx = 0;
+    for (let r = 0; r < piece.shape.length; r++) for (let c = 0; c < piece.shape[0].length; c++) {
+      if (!piece.shape[r][c]) continue; let type = "normal";
+      if (piece.special && piece.special.idx === cellIdx) type = piece.special.type;
+      grid[startR + r][startC + c] = { color: piece.color, type, hp: 1 }; count++; cellIdx++;
+    }
+    score += count * 10; tray[pieceIdx] = null; selectedIndex = null;
+    const clearedLines = resolveClears();
+    if (clearedLines > 0) {
+      combo++; movesWithoutClear = 0; const mult = Math.min(5, combo), pts = clearedLines * 100 * mult; score += pts;
+      if (clearedLines >= 2) { flipCharges++; setToast(`${clearedLines}-Line Combo (${mult}x)! +${pts} pts & +1 Flip!`); }
+      else setToast(`Clear! ${mult}x Combo (+${pts} pts)`);
+    } else {
+      movesWithoutClear++; if (movesWithoutClear >= 3) combo = 0;
+      if (movesWithoutClear >= 5) {
+        movesWithoutClear = 0;
+        if (shields > 0) { shields--; setToast("Shield blocked the Stone penalty!"); }
+        else { spawnStone(); setToast("5 moves without clear — Stone spawned!"); }
+      }
+    }
+    if (tray.every(p => p === null)) refillTray(); updateBest(); renderAll();
+    if (!canAnyPieceFit()) { gameOver = true; finalScoreText.textContent = `Score: ${score} • Best: ${best}`; gameOverOverlay.classList.add("show"); }
+    return true;
+  }
+  function resolveClears() {
+    const fullRows = [], fullCols = [];
+    for (let r = 0; r < SIZE; r++) if (grid[r].every(cell => cell !== null)) fullRows.push(r);
+    for (let c = 0; c < SIZE; c++) { let full = true; for (let r = 0; r < SIZE; r++) if (grid[r][c] === null) { full = false; break; } if (full) fullCols.push(c); }
+    const totalLines = fullRows.length + fullCols.length; if (totalLines === 0) return 0;
+    const toClear = new Set(), key = (r, c) => `${r},${c}`, doubleClear = totalLines >= 2;
+    fullRows.forEach(r => { for (let c = 0; c < SIZE; c++) toClear.add(key(r, c)); });
+    fullCols.forEach(c => { for (let r = 0; r < SIZE; r++) toClear.add(key(r, c)); });
+    const vaultsDamaged = new Set(), bombsToTrigger = [];
+    toClear.forEach(k => {
+      const [r, c] = k.split(",").map(Number), cell = grid[r][c]; if (!cell) return;
+      if (cell.type === "bomb") bombsToTrigger.push([r, c]); else if (cell.type === "freeze") shields++; else if (cell.type === "spark") zapSameColor(cell.color, r, c, toClear);
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr, dc]) => {
+        const nr = r + dr, nc = c + dc; if (nr >= 0 && nc >= 0 && nr < SIZE && nc < SIZE) {
+          const n = grid[nr][nc]; if (n && n.type === "vault" && !vaultsDamaged.has(key(nr, nc))) { vaultsDamaged.add(key(nr, nc)); damageVault(nr, nc); }
+        }
+      });
+    });
+    if (bombsToTrigger.length) { boardWrap.classList.remove("shake"); void boardWrap.offsetWidth; boardWrap.classList.add("shake"); if (navigator.vibrate) navigator.vibrate(40); }
+    bombsToTrigger.forEach(([br, bc]) => {
+      flipCharges++; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const nr = br + dr, nc = bc + dc; if (nr < 0 || nc < 0 || nr >= SIZE || nc >= SIZE) continue;
+        const target = grid[nr][nc]; if (target && target.type === "vault") damageVault(nr, nc); else grid[nr][nc] = null;
+      }
+      score += 120;
+    });
+    toClear.forEach(k => {
+      const [r, c] = k.split(",").map(Number), cell = grid[r][c]; if (!cell) return;
+      if (cell.type === "vault") damageVault(r, c); else if (cell.type === "stone") { if (doubleClear) grid[r][c] = null; } else grid[r][c] = null;
+    });
+    return totalLines;
+  }
+  function zapSameColor(color, srcR, srcC, toClear) {
+    let zapped = 0; for (let r = 0; r < SIZE && zapped < 2; r++) for (let c = 0; c < SIZE && zapped < 2; c++) {
+      if (r === srcR && c === srcC) continue; const cell = grid[r][c];
+      if (cell && cell.type === "normal" && cell.color === color && !toClear.has(`${r},${c}`)) { toClear.add(`${r},${c}`); zapped++; }
+    }
+  }
+  function damageVault(r, c) {
+    const cell = grid[r][c]; if (!cell || cell.type !== "vault") return; cell.hp--;
+    if (cell.hp <= 0) { grid[r][c] = null; score += 500; flipCharges++; setToast("Vault Cracked! +500 pts & +1 Flip!"); spawnVault(); }
+  }
+  function spawnStone() {
+    const empty = []; for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!grid[r][c]) empty.push([r, c]);
+    if (!empty.length) return; const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+    grid[r][c] = { color: "#64748b", type: "stone", hp: 1 };
+  }
+  function flipGravity() {
+    if (flipCharges <= 0 || gameOver) return; flipCharges--;
+    for (let c = 0; c < SIZE; c++) { const colBlocks = []; for (let r = SIZE - 1; r >= 0; r--) if (grid[r][c] !== null) colBlocks.push(grid[r][c]); for (let r = SIZE - 1; r >= 0; r--) grid[r][c] = colBlocks.shift() || null; }
+    const cleared = resolveClears();
+    if (cleared > 0) { combo++; const pts = cleared * 150; score += pts; setToast(`Gravity Flip cleared ${cleared} line(s)! +${pts} pts`); }
+    else setToast("Gravity Flipped!");
+    updateBest(); renderAll();
+  }
+  function updateBest() { if (score > best) { best = score; localStorage.setItem("fuse_blast_best", String(best)); } }
+  function iconFor(cell) { if (!cell) return ""; if (cell.type === "bomb") return "B"; if (cell.type === "spark") return "Z"; if (cell.type === "freeze") return "F"; if (cell.type === "stone") return "S"; if (cell.type === "vault") return String(cell.hp); return ""; }
+  function clearPreview() { document.querySelectorAll(".cell").forEach(el => el.classList.remove("preview-valid", "preview-invalid")); }
+  function showPreview(hoverR, hoverC, idx = selectedIndex) {
+    clearPreview(); if (idx === null || !tray[idx]) return; const piece = tray[idx], cls = canPlace(piece, hoverR, hoverC) ? "preview-valid" : "preview-invalid";
+    for (let r = 0; r < piece.shape.length; r++) for (let c = 0; c < piece.shape[0].length; c++) {
+      if (!piece.shape[r][c]) continue; const nr = hoverR + r, nc = hoverC + c;
+      if (nr >= 0 && nc >= 0 && nr < SIZE && nc < SIZE) boardEl.children[nr * SIZE + nc].classList.add(cls);
+    }
+  }
+  function boardCellFromPoint(clientX, clientY) {
+    const rect = boardEl.getBoundingClientRect(); if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+    return [Math.min(SIZE - 1, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * SIZE))), Math.min(SIZE - 1, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * SIZE)))];
+  }
+  function renderPieceGrid(piece, cellSize = 18) {
+    const pg = document.createElement("div"); pg.className = "piece-grid"; pg.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, ${cellSize}px)`;
+    let cellIdx = 0;
+    for (let r = 0; r < piece.shape.length; r++) for (let c = 0; c < piece.shape[0].length; c++) {
+      const mc = document.createElement("div"); mc.className = "mini-cell"; mc.style.width = `${cellSize}px`; mc.style.height = `${cellSize}px`;
+      if (piece.shape[r][c]) { mc.style.backgroundColor = piece.color; if (piece.special && piece.special.idx === cellIdx) { mc.textContent = piece.special.type[0].toUpperCase(); mc.style.color = "#0f172a"; } cellIdx++; }
+      pg.appendChild(mc);
+    }
+    return pg;
+  }
+  function renderAll() {
+    scoreVal.textContent = score; bestVal.textContent = best; comboVal.textContent = `${Math.min(5, Math.max(1, combo))}×`; shieldVal.textContent = shields;
+    stoneText.textContent = `${movesWithoutClear} / 5 moves`; stoneBar.style.width = `${(movesWithoutClear / 5) * 100}%`; flipChargesEl.textContent = flipCharges; flipBtn.disabled = flipCharges <= 0;
+    boardEl.innerHTML = "";
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+      const div = document.createElement("div"); div.className = "cell"; const cell = grid[r][c];
+      if (cell) { div.classList.add("filled"); if (cell.type === "stone") div.classList.add("stone"); else if (cell.type === "vault") div.classList.add("vault"); else div.style.backgroundColor = cell.color; div.textContent = iconFor(cell); }
+      div.addEventListener("mouseenter", () => showPreview(r, c)); div.addEventListener("mouseleave", clearPreview);
+      div.addEventListener("click", () => { if (selectedIndex !== null) placePiece(selectedIndex, r, c); });
+      boardEl.appendChild(div);
+    }
+    trayEl.innerHTML = "";
+    tray.forEach((piece, idx) => {
+      const slot = document.createElement("div"); slot.className = "piece-slot"; if (idx === selectedIndex) slot.classList.add("selected");
+      if (piece) {
+        slot.appendChild(renderPieceGrid(piece, 18));
+        slot.addEventListener("pointerdown", (e) => {
+          e.preventDefault(); draggingIdx = idx; selectedIndex = idx; renderAll();
+          dragGhost.innerHTML = ""; dragGhost.appendChild(renderPieceGrid(piece, 26));
+          dragGhost.style.display = "block"; dragGhost.style.left = `${e.clientX}px`; dragGhost.style.top = `${e.clientY}px`;
+        });
+      }
+      trayEl.appendChild(slot);
+    });
+  }
+  window.addEventListener("pointermove", (e) => { if (draggingIdx === null) return; dragGhost.style.left = `${e.clientX}px`; dragGhost.style.top = `${e.clientY}px`; const pt = boardCellFromPoint(e.clientX, e.clientY - 38); if (pt) showPreview(pt[0], pt[1], draggingIdx); else clearPreview(); });
+  window.addEventListener("pointerup", (e) => { if (draggingIdx === null) return; const idx = draggingIdx; draggingIdx = null; dragGhost.style.display = "none"; const pt = boardCellFromPoint(e.clientX, e.clientY - 38); clearPreview(); if (pt) placePiece(idx, pt[0], pt[1]); });
+  flipBtn.addEventListener("click", flipGravity); document.getElementById("restartBtn").addEventListener("click", init); document.getElementById("playAgainBtn").addEventListener("click", init); init();
+</script>
+</body>
+</html>
